@@ -21,8 +21,9 @@ from github.GithubObject import GithubObject
 from github.GitRelease import GitRelease
 from github.GitReleaseAsset import GitReleaseAsset
 from github.Artifact import Artifact
-from github.WorkflowRun import WorkflowRun
 from github.Repository import Repository
+from github.WorkflowJob import WorkflowJob
+from github.WorkflowRun import WorkflowRun
 from github import GithubRetry
 from gha_artifact_client import ArtifactClientApi
 
@@ -109,24 +110,25 @@ def get_workflow_run_id() -> int:
     return int(os.environ["GITHUB_RUN_ID"])
 
 
-def ensure_run(run: WorkflowRun) -> None:
-    """Try up to ten times to load the run and its jobs."""
-    # A dispatched run and its jobs can temporarily return 404:
+def get_run_and_jobs(
+        repo: Repository, run_id: int) -> tuple[WorkflowRun, list[WorkflowJob]]:
+    """Fetch a run and its jobs, retrying transient GitHub 404s."""
+    # Both endpoints can temporarily return 404 after dispatch:
     # https://github.com/orgs/community/discussions/213196
     delay = 1.0
-    for _ in range(9):
+    attempts_left = 10
+    while True:
         try:
-            run.complete()
-            # Fetch every page to verify the jobs endpoint is available too.
-            list(run.jobs())
-            return
-        except UnknownObjectException:
-            print(f"Workflow run {run.id} or its jobs not found, checking again in {delay:g} seconds...")
+            run = repo.get_workflow_run(run_id)
+            # PyGithub fetches job pages lazily, so iterate inside the try block.
+            return run, list(run.jobs())
+        except GithubException as exc:
+            attempts_left -= 1
+            if exc.status != 404 or attempts_left == 0:
+                raise
+            print(f"Run {run_id} or its jobs returned 404; retrying in {delay:g} seconds...")
             time.sleep(delay)
             delay *= 1.5
-    # Let the final attempt fail rather than waiting indefinitely.
-    run.complete()
-    list(run.jobs())
 
 
 def get_job_check_run_id() -> int:
