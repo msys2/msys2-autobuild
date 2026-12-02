@@ -12,8 +12,8 @@ from .asset_cleanup import clean_assets
 from .build_plan import create_build_plan
 from .buildqueue_report import show_buildqueue
 from .gh import download_artifact, get_artifact_filename, \
-    get_current_repo, get_release, get_run_and_jobs, get_workflow_run_id, make_writable, upload_asset, \
-    wait_for_api_limit_reset
+    get_current_repo, get_release, get_run_and_jobs, get_workflow_run_id, iter_workflow_runs_since, \
+    make_writable, upload_asset, wait_for_api_limit_reset
 from .queue import get_buildqueue_with_status, update_status, get_build_jobs_status
 from .utils import apply_optional_deps
 
@@ -22,8 +22,7 @@ def has_active_newer_run(workflow: Workflow, current_run: WorkflowRun) -> bool:
     """Return whether a newer run of the workflow has no conclusion yet."""
 
     created_at = current_run.created_at
-    runs = workflow.get_runs(created=f">={created_at:%Y-%m-%dT%H:%M:%SZ}")
-    for run in runs:
+    for run in iter_workflow_runs_since(workflow, created_at):
         if (run.created_at, run.id) > (created_at, current_run.id) and run.conclusion is None:
             return True
     return False

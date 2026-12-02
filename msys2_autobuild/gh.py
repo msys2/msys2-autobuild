@@ -11,7 +11,7 @@ from datetime import datetime, UTC
 from functools import cache
 from pathlib import Path
 from typing import Any
-from collections.abc import Generator, Callable
+from collections.abc import Generator, Callable, Iterator
 
 import requests
 from github import Github
@@ -22,6 +22,7 @@ from github.GitRelease import GitRelease
 from github.GitReleaseAsset import GitReleaseAsset
 from github.Artifact import Artifact
 from github.Repository import Repository
+from github.Workflow import Workflow
 from github.WorkflowJob import WorkflowJob
 from github.WorkflowRun import WorkflowRun
 from github import GithubRetry
@@ -108,6 +109,16 @@ def get_workflow_run_id() -> int:
     if "GITHUB_RUN_ID" not in os.environ:
         raise RuntimeError("GITHUB_RUN_ID env var not set")
     return int(os.environ["GITHUB_RUN_ID"])
+
+
+def iter_workflow_runs_since(workflow: Workflow, cutoff: datetime) -> Iterator[WorkflowRun]:
+    """Yield runs created at or after cutoff, paging through the newest runs first."""
+    # GitHub's server-side `created` filter can omit recent runs. The unfiltered
+    # list is newest first, and PyGithub fetches pages only as we iterate.
+    for run in workflow.get_runs():
+        if run.created_at < cutoff:
+            break
+        yield run
 
 
 def get_run_and_jobs(

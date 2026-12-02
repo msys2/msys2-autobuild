@@ -15,7 +15,7 @@ from github.WorkflowJob import WorkflowJob
 from .config import (REQUESTS_TIMEOUT, ArchType, BuildType, Config,
                      build_type_is_src, get_all_build_types)
 from .gh import (CachedAssets, download_text_asset, get_asset_filename,
-                 get_current_repo, get_release, make_writable,
+                 get_current_repo, get_release, iter_workflow_runs_since, make_writable,
                  asset_is_complete)
 from .utils import get_requests_session, queue_website_update
 
@@ -412,10 +412,9 @@ def get_active_build_jobs() -> list[WorkflowJob]:
     workflow = repo.get_workflow("build-jobs.yml")
     # Jobs can queue for 6 hours and run for 6 hours; add an hour of buffer.
     created = datetime.now(UTC) - timedelta(hours=13)
-    runs = workflow.get_runs(created=f">={created:%Y-%m-%dT%H:%M:%SZ}")
 
     build_jobs = []
-    for run in runs:
+    for run in iter_workflow_runs_since(workflow, created):
         if run.conclusion:
             continue
         build_jobs.extend(job for job in run.jobs("all") if not job.conclusion)
