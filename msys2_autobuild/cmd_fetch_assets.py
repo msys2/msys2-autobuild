@@ -48,6 +48,13 @@ def fetch_assets(args: Any) -> None:
     target_dir = os.path.abspath(args.targetdir)
     fetch_all = args.fetch_all
     fetch_complete = args.fetch_complete
+    include = args.include or []
+    exclude = args.exclude or []
+
+    def matches_filters(filename: str) -> bool:
+        included = not include or any(fnmatch.fnmatch(filename, pattern) for pattern in include)
+        excluded = any(fnmatch.fnmatch(filename, pattern) for pattern in exclude)
+        return included and not excluded
 
     all_patterns: dict[BuildType, list[str]] = {}
     all_blocked = []
@@ -88,8 +95,11 @@ def fetch_assets(args: Any) -> None:
     to_fetch = {}
     for build_type, assets in assets_to_download.items():
         for asset in assets:
+            filename = get_asset_filename(asset)
+            if not matches_filters(filename):
+                continue
             asset_dir = Path(target_dir) / get_repo_subdir(build_type)
-            asset_path = asset_dir / get_asset_filename(asset)
+            asset_path = asset_dir / filename
             to_fetch[str(asset_path)] = asset
 
     if not args.noconfirm:
@@ -181,7 +191,7 @@ def fetch_assets(args: Any) -> None:
 
 def add_parser(subparsers: Any) -> None:
     sub = subparsers.add_parser(
-        "fetch-assets", help="Download all staging packages", allow_abbrev=False)
+        "fetch-assets", help="Download staging packages", allow_abbrev=False)
     sub.add_argument("targetdir")
     sub.add_argument(
         "--delete", action="store_true", help="Clear targetdir of unneeded files")
@@ -198,6 +208,12 @@ def add_parser(subparsers: Any) -> None:
     sub.add_argument(
         "-t", "--build-type", action="append",
         help="Only fetch packages for given build type(s) (may be used more than once)")
+    sub.add_argument(
+        "--include", action="append", metavar="PATTERN",
+        help="Only fetch asset filenames matching any include glob (repeatable)")
+    sub.add_argument(
+        "--exclude", action="append", metavar="PATTERN",
+        help="Skip asset filenames matching any exclude glob, even if included (repeatable)")
     sub.add_argument(
         "--noconfirm", action="store_true",
         help="Don't require user confirmation")
