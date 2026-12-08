@@ -19,7 +19,7 @@ on:
         required: false
         type: boolean
   schedule:
-    - cron: '0 0/2 * * *'
+    - cron: '17 0/2 * * *'
 
 env:
   PYTHONUNBUFFERED: 1
