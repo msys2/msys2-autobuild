@@ -86,7 +86,8 @@ def get_github(write: bool = False) -> Github:
     kwargs['retry'] = GithubRetry(total=3)
     gh = Github(**kwargs)
     if auth is None and not write:
-        print(f"[Warning] Rate limit status: {gh.get_rate_limit().resources.core}", file=sys.stderr)
+        core = gh.current_rate_limits.update().resources.core
+        print(f"[Warning] Rate limit status: {core}", file=sys.stderr)
     return gh
 
 
@@ -170,7 +171,7 @@ def wait_for_api_limit_reset(
             continue
         gh = get_github(write=write)
         while True:
-            core = gh.get_rate_limit().resources.core
+            core = gh.current_rate_limits.update().resources.core
             reset = core.reset
             now = datetime.now(UTC)
             diff = (reset - now).total_seconds()
