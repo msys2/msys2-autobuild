@@ -77,7 +77,7 @@ jobs:
         msystem: MSYS
         update: true
         install: ${{ matrix.packages }}
-        location: '\M'
+        location: '\A'
         release: ${{ matrix.hosted }}
         cache: ${{ matrix.hosted }}
 
