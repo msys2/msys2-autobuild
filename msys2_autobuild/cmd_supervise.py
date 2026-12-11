@@ -18,6 +18,10 @@ from .queue import get_buildqueue_with_status, update_status, get_build_jobs_sta
 from .utils import apply_optional_deps
 
 
+# Check for new work even if a long build hasn't uploaded anything.
+DISPATCH_CHECK_INTERVAL = 10 * 60
+
+
 def has_active_newer_run(workflow: Workflow, current_run: WorkflowRun) -> bool:
     """Return whether a newer run of the workflow has no conclusion yet."""
 
@@ -112,6 +116,7 @@ def supervise(args: Any) -> None:
 
     current_run = repo.get_workflow_run(get_workflow_run_id())
     jobs_status = []
+    next_dispatch_check = time.monotonic() + DISPATCH_CHECK_INTERVAL
     while True:
         wait_for_api_limit_reset()
 
@@ -134,17 +139,22 @@ def supervise(args: Any) -> None:
                 jobs_status = new_jobs_status
                 status_changed = True
 
-            if was_deployed or status_changed:
-                print("Updating build queue status...")
-                pkgs = get_buildqueue_with_status(full_details=True)
-                if not dry_run:
-                    update_status(pkgs)
+            queue_changed = was_deployed or status_changed
+            if queue_changed or (jobs_created and time.monotonic() >= next_dispatch_check):
+                if queue_changed:
+                    print("Updating build queue status...")
+                    pkgs = get_buildqueue_with_status(full_details=True)
+                    if not dry_run:
+                        update_status(pkgs)
 
                 if jobs_created:
                     supervisor_workflow = repo.get_workflow("build.yml")
                     if has_active_newer_run(supervisor_workflow, current_run):
                         print("A newer supervisor run is active, not dispatching another one.")
                     else:
+                        if not queue_changed:
+                            print("Checking for new build jobs...")
+                            pkgs = get_buildqueue_with_status()
                         build_plan = create_build_plan(pkgs, optional_deps, False)
                         if build_plan:
                             with make_writable(supervisor_workflow):
@@ -157,6 +167,7 @@ def supervise(args: Any) -> None:
                                     },
                                     throw=True,
                                 )
+                    next_dispatch_check = time.monotonic() + DISPATCH_CHECK_INTERVAL
         except Exception:
             traceback.print_exc()
             print("Error while supervising, will retry in 5 minutes...")
